@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: upi-gateway-postgres
+    environment:
+      POSTGRES_DB: upi_gateway
+      POSTGRES_USER: upi
+      POSTGRES_PASSWORD: upi
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U upi -d upi_gateway"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: upi-gateway-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+    container_name: upi-gateway-app
+    environment:
+      DATABASE_URL: postgres://upi:upi@postgres:5432/upi_gateway?sslmode=disable
+      PORT: 8081
+      DB_MAX_OPEN_CONNS: 100
+      DB_MAX_IDLE_CONNS: 100
+      REDIS_ADDR: redis:6379
+      REDIS_DB: 0
+      PAYMENT_WORKER_COUNT: 32
+      ENABLE_DEV_ENDPOINTS: "true"
+      SHUTDOWN_TIMEOUT: 10s
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

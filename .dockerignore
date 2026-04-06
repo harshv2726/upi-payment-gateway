@@ -1,0 +1,8 @@
+.git
+.gitignore
+main
+cmd/upi_gateway.db
+upi_gateway.db
+*.log
+tmp
+.DS_Store

@@ -1,0 +1,560 @@
+{
+  "info": {
+    "_postman_id": "84c83f7b-c899-4c93-9170-3ff91d33d91a",
+    "name": "UPI Gateway API",
+    "description": "Postman collection for the local UPI Gateway simulator.\n\nRecommended flow:\n1. Run `POST /api/v1/dev/seed` once to load predictable demo users, accounts, and VPAs.\n2. Use the seeded variables for P2P and P2M payments.\n3. Check transaction status, simulate webhooks, and run the settlement batch.\n\nSeeded entities:\n- Alice account: `acc-alice`, VPA `alice@upi`\n- Bob account: `acc-bob`, VPA `bob@upi`\n- Merchant account: `acc-merchant`, VPA `freshmart@upi`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "description": "Simple readiness check for the API server.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dev Setup",
+      "description": "Use this first in a fresh database.",
+      "item": [
+        {
+          "name": "Seed Demo Data",
+          "request": {
+            "method": "POST",
+            "description": "Creates predictable demo users, bank accounts, and VPAs using idempotent inserts.\n\nSeeded IDs:\n- `user-alice` -> `acc-alice` -> `alice@upi`\n- `user-bob` -> `acc-bob` -> `bob@upi`\n- `user-merchant` -> `acc-merchant` -> `freshmart@upi`",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/dev/seed",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dev",
+                "seed"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accounts",
+      "item": [
+        {
+          "name": "Create Bank Account",
+          "request": {
+            "method": "POST",
+            "description": "Creates a bank account for an existing user record.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"user-alice\",\n  \"account_number\": \"100000000099\",\n  \"ifsc\": \"HDFC0009999\",\n  \"label\": \"secondary\",\n  \"balance\": 1500\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Bank Accounts",
+          "request": {
+            "method": "GET",
+            "description": "Lists all bank accounts, optionally filtered by `user_id`.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounts?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Bank Account",
+          "request": {
+            "method": "GET",
+            "description": "Fetches a single bank account by account ID.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounts?id={{account_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{account_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Adjust Account Balance",
+          "request": {
+            "method": "PATCH",
+            "description": "Simulation helper for topping up or debiting an account balance.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_id\": \"{{account_id}}\",\n  \"amount\": 500,\n  \"reason\": \"wallet top-up\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "VPAs",
+      "item": [
+        {
+          "name": "Create VPA",
+          "request": {
+            "method": "POST",
+            "description": "Creates a VPA linked to an existing bank account.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"user-alice\",\n  \"account_id\": \"acc-alice\",\n  \"vpa\": \"alice-secondary@upi\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/vpas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "vpas"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List VPAs",
+          "request": {
+            "method": "GET",
+            "description": "Lists VPAs. Optional filters: `user_id` and `account_id`.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/vpas?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "vpas"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get VPA By ID",
+          "request": {
+            "method": "GET",
+            "description": "Fetches a VPA by its ID.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/vpas?id={{vpa_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "vpas"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{vpa_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resolve VPA",
+          "request": {
+            "method": "GET",
+            "description": "Resolves a VPA handle to the linked account and user.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/vpas?vpa={{payer_vpa}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "vpas"
+              ],
+              "query": [
+                {
+                  "key": "vpa",
+                  "value": "{{payer_vpa}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "P2P Transfer",
+          "request": {
+            "method": "POST",
+            "description": "Transfers money between two end-user accounts. Either account IDs or VPAs can be used.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from_account_id\": \"{{account_id}}\",\n  \"to_account_id\": \"{{beneficiary_account_id}}\",\n  \"from_vpa\": \"{{payer_vpa}}\",\n  \"to_vpa\": \"{{beneficiary_vpa}}\",\n  \"amount\": 125.5,\n  \"idempotency_key\": \"p2p-demo-001\",\n  \"reference\": \"Dinner split\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/p2p",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "p2p"
+              ]
+            }
+          }
+        },
+        {
+          "name": "P2M Payment",
+          "request": {
+            "method": "POST",
+            "description": "Creates a merchant payment. Successful merchant payments become eligible for settlement.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from_account_id\": \"{{account_id}}\",\n  \"from_vpa\": \"{{payer_vpa}}\",\n  \"merchant_id\": \"{{merchant_account_id}}\",\n  \"merchant_vpa\": \"{{merchant_vpa}}\",\n  \"merchant_name\": \"Fresh Mart\",\n  \"amount\": 250,\n  \"idempotency_key\": \"p2m-demo-001\",\n  \"reference\": \"Groceries\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/p2m",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "p2m"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Transaction Status",
+          "request": {
+            "method": "GET",
+            "description": "Returns transaction type, status, fraud flag, settlement state, and reference.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions/status?id={{transaction_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions",
+                "status"
+              ],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{transaction_id}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Webhooks",
+      "item": [
+        {
+          "name": "Register Webhook",
+          "request": {
+            "method": "POST",
+            "description": "Registers a simulated webhook listener. Supported demo event types: `transaction.updated`, `success`, `failed`, `flagged`.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://merchant.example.com/webhooks/upi\",\n  \"event_type\": \"transaction.updated\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/webhooks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Webhooks",
+          "request": {
+            "method": "GET",
+            "description": "Lists registered simulated webhook subscriptions.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/webhooks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Simulate Webhook Delivery",
+          "request": {
+            "method": "POST",
+            "description": "Creates simulated webhook delivery records for the given transaction.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_id\": \"{{transaction_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/webhooks/simulate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "simulate"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Webhook Deliveries",
+          "request": {
+            "method": "GET",
+            "description": "Lists webhook delivery history. Optional filter: `transaction_id`.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/webhooks/simulate?transaction_id={{transaction_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "webhooks",
+                "simulate"
+              ],
+              "query": [
+                {
+                  "key": "transaction_id",
+                  "value": "{{transaction_id}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settlements",
+      "item": [
+        {
+          "name": "Run Settlement Batch",
+          "request": {
+            "method": "POST",
+            "description": "Settles all successful P2M transactions that are still marked as pending settlement.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/settlements/run",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "settlements",
+                "run"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Settlement Batches",
+          "request": {
+            "method": "GET",
+            "description": "Lists completed settlement batches.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/settlements/run",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "settlements",
+                "run"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "user_id",
+      "value": "user-alice"
+    },
+    {
+      "key": "account_id",
+      "value": "acc-alice"
+    },
+    {
+      "key": "beneficiary_account_id",
+      "value": "acc-bob"
+    },
+    {
+      "key": "merchant_account_id",
+      "value": "acc-merchant"
+    },
+    {
+      "key": "vpa_id",
+      "value": "vpa-alice"
+    },
+    {
+      "key": "payer_vpa",
+      "value": "alice@upi"
+    },
+    {
+      "key": "beneficiary_vpa",
+      "value": "bob@upi"
+    },
+    {
+      "key": "merchant_vpa",
+      "value": "freshmart@upi"
+    },
+    {
+      "key": "transaction_id",
+      "value": "replace-after-payment"
+    }
+  ]
+}

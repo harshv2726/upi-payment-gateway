@@ -1,0 +1,20 @@
+.DS_Store
+
+# Go build artifacts
+/main
+/upi-gateway
+/coverage.out
+/bin/
+/dist/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Local environment files
+.env
+
+# IDE files
+.idea/
+.vscode/
