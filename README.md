@@ -1,171 +1,139 @@
 # UPI Gateway
 
-Lightweight Go service that simulates a UPI payment gateway with:
+A production-style Go service that simulates a UPI payment gateway with a PostgreSQL + Redis backend, asynchronous payment materialization, idempotent writes, and reproducible load-test workflows.
 
-- Bank account management
+## Why This Project Stands Out
+
+- Go HTTP service built on `chi` with a small, readable codebase
+- PostgreSQL persistence with explicit schema bootstrapping and raw SQL on the hot path
+- Redis-backed idempotency, account locking, caching, and queue transport
+- Ledger-first async payment pipeline instead of naive balance mutation in-request
+- Deterministic demo seed flow and bulk synthetic seeding for large load tests
+- k6 profiles for basic validation, constant-arrival traffic, and ramped stress testing
+
+## Core Capabilities
+
+- bank account management
 - VPA management
-- P2P and P2M payments
-- Transaction status tracking
-- Idempotency keys
-- Webhook simulation
-- Basic fraud rules
-- Settlement batch processing
+- P2P payments
+- P2M merchant payments
+- transaction status lookups
+- webhook simulation
+- basic fraud rules
+- settlement batch processing
 
-The runtime uses `chi` for HTTP routing, PostgreSQL for persistence, and Redis for idempotency, caching, queue transport, and account locking so the request path remains predictable under load.
+## Architecture Snapshot
 
-## Run locally
+The runtime is intentionally simple:
+
+- API layer: `chi` router with request ID, recovery, and timeout middleware
+- Primary store: PostgreSQL
+- Coordination layer: Redis
+- Write model: accepted transaction -> ledger append -> async balance materialization
+- Read model: materialized account balances with Redis-assisted read-path caching
+
+This keeps request handling understandable while still showing interviewer-friendly system design choices such as idempotency reservations, queue-backed processing, and separation between acceptance and materialization.
+
+## Repo Layout
+
+- [cmd/main.go](/Users/harshvishwakarma/Documents/go/upi-gateway/cmd/main.go): application entrypoint
+- [cmd/bulk_seed/main.go](/Users/harshvishwakarma/Documents/go/upi-gateway/cmd/bulk_seed/main.go): large-scale PostgreSQL seeder
+- [internal/account](/Users/harshvishwakarma/Documents/go/upi-gateway/internal/account): account and VPA domain
+- [internal/payment](/Users/harshvishwakarma/Documents/go/upi-gateway/internal/payment): payment workflow, queueing, ledger, settlement
+- [internal/common](/Users/harshvishwakarma/Documents/go/upi-gateway/internal/common): config, DB, Redis, response helpers
+- [loadtest](/Users/harshvishwakarma/Documents/go/upi-gateway/loadtest): k6 scripts and load-test notes
+
+## Quick Start
+
+Start PostgreSQL, Redis, and the API:
 
 ```bash
-docker compose -f docker-compose.postgres.yml up --build
+make compose-up
 ```
 
-The service starts on `http://localhost:8081` with PostgreSQL and Redis.
+Seed deterministic demo data:
 
-Required environment variables when running the app outside Docker Compose:
+```bash
+make seed-demo
+```
+
+Run the basic mixed load profile:
+
+```bash
+make load-basic
+```
+
+Stop the stack:
+
+```bash
+make compose-down
+```
+
+The API listens on `http://localhost:8081`.
+
+## Useful Commands
+
+The project includes a [Makefile](/Users/harshvishwakarma/Documents/go/upi-gateway/Makefile) so reviewers can see the intended workflows quickly.
+
+- `make fmt`: format the Go source
+- `make test`: run Go tests
+- `make run`: run the API directly against local PostgreSQL and Redis
+- `make compose-up`: start the full stack
+- `make seed-bulk CUSTOMER_COUNT=300000`: bulk seed PostgreSQL
+- `make load-arrival`: run the constant-arrival k6 profile
+- `make load-stress-800 CUSTOMER_COUNT=300000`: run the 800-VU stress profile
+
+## Configuration
+
+Required environment variables when running outside Docker Compose:
 
 - `DATABASE_URL`: PostgreSQL DSN
-- `REDIS_ADDR`: Redis address used for idempotency, account/VPA caches, queues, and account locks
+- `REDIS_ADDR`: Redis address used for idempotency, caches, queue transport, and account locks
 
 Optional environment variables:
 
-- `DB_MAX_OPEN_CONNS`: DB connection pool upper bound. Default `25`
-- `DB_MAX_IDLE_CONNS`: idle DB connections to keep. Default `25`
-- `REDIS_PASSWORD`: optional Redis password
+- `DB_MAX_OPEN_CONNS`: database connection pool upper bound. Default `25`
+- `DB_MAX_IDLE_CONNS`: idle connections to keep. Default `25`
+- `REDIS_PASSWORD`: Redis password
 - `REDIS_DB`: Redis DB index. Default `0`
 - `PAYMENT_WORKER_COUNT`: accepted/materialize worker count. Default `16`
 - `PORT`: HTTP port. Default `8081`
 - `ENABLE_DEV_ENDPOINTS`: enables `/api/v1/dev/seed`. Default `true` locally
 - `SHUTDOWN_TIMEOUT`: graceful shutdown timeout. Default `10s`
 
-To load demo data in local development:
+See [.env.example](/Users/harshvishwakarma/Documents/go/upi-gateway/.env.example) for a complete local template.
 
-```bash
-curl -X POST http://localhost:8081/api/v1/dev/seed
-```
+## Load Testing
 
-## Deploy with Docker
+This repo includes three k6 profiles:
 
-Build the image:
+- [loadtest/k6.js](/Users/harshvishwakarma/Documents/go/upi-gateway/loadtest/k6.js): basic mixed-flow validation
+- [loadtest/arrival.js](/Users/harshvishwakarma/Documents/go/upi-gateway/loadtest/arrival.js): constant-arrival traffic
+- [loadtest/stress.js](/Users/harshvishwakarma/Documents/go/upi-gateway/loadtest/stress.js): ramped VU stress profile
 
-```bash
-docker build -t upi-gateway:latest .
-```
+Recent verified run on this codebase:
 
-Run the container:
+- dataset: `300,000` customers and `1,000` merchants
+- peak load: `800` VUs
+- duration: `3 minutes`
+- total requests: `104,487`
+- request failure rate: `0.00%`
+- p95 latency: `277.35ms`
 
-```bash
-docker run -d \
-  --name upi-gateway \
-  -p 8081:8081 \
-  -e DATABASE_URL='postgres://upi:upi@host.docker.internal:5432/upi_gateway?sslmode=disable' \
-  -e REDIS_ADDR=host.docker.internal:6379 \
-  -e PORT=8081 \
-  -e ENABLE_DEV_ENDPOINTS=false \
-  upi-gateway:latest
-```
+For more detail, see [loadtest/README.md](/Users/harshvishwakarma/Documents/go/upi-gateway/loadtest/README.md) and [LOAD_TEST_REPORT.md](/Users/harshvishwakarma/Documents/go/upi-gateway/LOAD_TEST_REPORT.md).
 
-Health check:
+## API Notes
 
-```bash
-curl http://localhost:8081/health
-```
+- Health check: `GET /health`
+- Dev seed endpoint: `POST /api/v1/dev/seed`
+- Example request flows are available in [postman_collection.json](/Users/harshvishwakarma/Documents/go/upi-gateway/postman_collection.json)
 
-## Run with PostgreSQL and Redis
+## Interview Talking Points
 
-Start PostgreSQL, Redis, and the app together:
+If you are presenting this in an interview, the strongest discussion threads are:
 
-```bash
-docker compose -f docker-compose.postgres.yml up --build
-```
-
-Or run the app against existing PostgreSQL and Redis instances:
-
-```bash
-DATABASE_URL='postgres://upi:upi@localhost:5432/upi_gateway?sslmode=disable' \
-DB_MAX_OPEN_CONNS=100 \
-DB_MAX_IDLE_CONNS=100 \
-REDIS_ADDR=localhost:6379 \
-PAYMENT_WORKER_COUNT=32 \
-ENABLE_DEV_ENDPOINTS=true \
-go run ./cmd
-```
-
-## Async architecture
-
-The service always uses Redis-backed async payment processing:
-
-- Redis-backed idempotency reservation before acceptance
-- Redis-backed account and VPA caches on the read path
-- Redis lists between API acceptance, ledger append, and balance materialization
-- Append-only `ledger_entries` as the first persisted balance mutation step
-- Asynchronous materialization into `bank_accounts.balance`
-
-The read side continues to serve from the materialized `bank_accounts` table, while writes move through the queued ledger pipeline.
-
-## Bulk seed PostgreSQL for load testing
-
-Generate a large synthetic dataset directly in PostgreSQL:
-
-```bash
-DATABASE_URL='postgres://upi:upi@localhost:5432/upi_gateway?sslmode=disable' \
-SEED_RESET=true \
-SEED_CUSTOMER_COUNT=100000 \
-SEED_MERCHANT_COUNT=1000 \
-SEED_BATCH_SIZE=1000 \
-go run ./cmd/bulk_seed
-```
-
-This creates:
-
-- `100,000` customer users
-- `100,000` customer bank accounts
-- `100,000` customer VPAs
-- `1,000` merchant users/accounts/VPAs
-
-ID patterns:
-
-- customer user: `user-customer-000001`
-- customer account: `acc-customer-000001`
-- customer VPA: `customer000001@upi`
-- merchant account: `acc-merchant-000001`
-- merchant VPA: `merchant000001@upi`
-
-## Deployment notes
-
-- Dev-only seed endpoint is disabled by default in the container
-- The app now shuts down gracefully on `SIGTERM`
-- PostgreSQL is the only supported database backend
-- Redis is required for idempotency, caching, queue transport, and lock coordination
-
-## API docs
-
-Import [postman_collection.json](/Users/harshvishwakarma/Documents/go/upi-gateway/postman_collection.json) into Postman for example requests and the recommended test flow.
-
-## Load testing
-
-This repo includes a `k6` script at [loadtest/k6.js](/Users/harshvishwakarma/Documents/go/upi-gateway/loadtest/k6.js) and instructions at [loadtest/README.md](/Users/harshvishwakarma/Documents/go/upi-gateway/loadtest/README.md).
-
-For a project-level summary of load-test scope, bottlenecks faced, and optimizations implemented, see [LOAD_TEST_REPORT.md](/Users/harshvishwakarma/Documents/go/upi-gateway/LOAD_TEST_REPORT.md).
-
-For side-by-side Go vs Node benchmarking with shared k6 profiles and saved result artifacts, see [upi-benchmarks/README.md](/Users/harshvishwakarma/Documents/go/upi-benchmarks/README.md).
-
-Quick start:
-
-```bash
-docker compose -f docker-compose.postgres.yml up --build
-```
-
-In another terminal:
-
-```bash
-k6 run loadtest/k6.js
-```
-
-For a larger stress run on the 100k-seeded PostgreSQL dataset:
-
-```bash
-BASE_URL=http://localhost:8081 \
-CUSTOMER_COUNT=100000 \
-MERCHANT_COUNT=1000 \
-k6 run loadtest/stress.js
-```
+- why the system uses a ledger-first async pipeline instead of directly mutating balances synchronously
+- how Redis is used differently for idempotency, locks, caching, and transport
+- where raw SQL was chosen deliberately over an ORM on the request path
+- what the current load-test numbers mean and what the next scaling bottlenecks likely are
+- how you would evolve this from a simulation project into a production fintech service

@@ -31,6 +31,7 @@ services:
     build:
       context: .
     container_name: upi-gateway-app
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgres://upi:upi@postgres:5432/upi_gateway?sslmode=disable
       PORT: 8081
@@ -43,6 +44,11 @@ services:
       SHUTDOWN_TIMEOUT: 10s
     ports:
       - "8081:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     depends_on:
       postgres:
         condition: service_healthy

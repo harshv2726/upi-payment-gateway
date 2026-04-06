@@ -12,7 +12,7 @@ RUN CGO_ENABLED=0 go build -o /bin/upi-gateway ./cmd
 FROM debian:bookworm-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates wget \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
