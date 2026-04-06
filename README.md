@@ -128,12 +128,18 @@ For more detail, see [loadtest/README.md](/Users/harshvishwakarma/Documents/go/u
 - Dev seed endpoint: `POST /api/v1/dev/seed`
 - Example request flows are available in [postman_collection.json](/Users/harshvishwakarma/Documents/go/upi-gateway/postman_collection.json)
 
-## Interview Talking Points
+## Engineering Notes
 
-If you are presenting this in an interview, the strongest discussion threads are:
+Some deliberate design choices in this project:
 
-- why the system uses a ledger-first async pipeline instead of directly mutating balances synchronously
-- how Redis is used differently for idempotency, locks, caching, and transport
-- where raw SQL was chosen deliberately over an ORM on the request path
-- what the current load-test numbers mean and what the next scaling bottlenecks likely are
-- how you would evolve this from a simulation project into a production fintech service
+- Payments are accepted first and materialized asynchronously, which keeps the request path lighter under bursty write traffic.
+- Redis is used for multiple coordination concerns: idempotency reservations, payer account locks, queue transport, and read-path caching.
+- Raw SQL is used intentionally on the hot path to keep data access explicit and predictable during load testing.
+- The current implementation optimizes for clarity and reproducibility over production completeness.
+
+Natural next steps for further hardening would include:
+
+- versioned schema migrations instead of startup-time schema bootstrapping
+- stronger authn/authz and request signing around payment APIs and webhook flows
+- richer observability with metrics, tracing, and structured audit trails
+- stronger failure recovery semantics around queues, retries, and dead-letter handling
